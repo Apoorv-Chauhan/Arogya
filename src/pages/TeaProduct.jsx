@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import Header from "../components/Header";
 import FilterSidebar from "../components/FilterSidebar";
 import ProductCard from "../components/ProductCard";
-import { ChevronRight, ChevronDown } from "lucide-react";
+import { ChevronRight, ChevronDown, X } from "lucide-react";
 
 const LIMIT = 12;
 
@@ -23,6 +24,9 @@ const EMPTY_FILTERS = {
 };
 
 const TeaProduct = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const search = searchParams.get("search") ?? "";
+
   const [products, setProducts] = useState([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -32,6 +36,11 @@ const TeaProduct = () => {
   const [sortBy, setSortBy] = useState("relevance");
   const [sortOpen, setSortOpen] = useState(false);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
+
+  // Reset to page 1 whenever search term changes
+  useEffect(() => {
+    setPage(1);
+  }, [search]);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,6 +53,7 @@ const TeaProduct = () => {
         params.set("page", page);
         params.set("limit", LIMIT);
         params.set("sort", sortBy);
+        if (search) params.set("search", search);
         if (filters.minPrice) params.set("minPrice", filters.minPrice);
         if (filters.maxPrice) params.set("maxPrice", filters.maxPrice);
         if (filters.ratings.length)
@@ -73,7 +83,9 @@ const TeaProduct = () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [filters, sortBy, page]);
+  }, [filters, sortBy, page, search]);
+
+  const clearSearch = () => setSearchParams({});
 
   const handleFilterChange = (newFilters) => {
     setFilters(newFilters);
@@ -116,12 +128,29 @@ const TeaProduct = () => {
           {/* Products section */}
           <div className="flex-1 min-w-0">
             <div className="mb-5">
-              <h1 className="text-[26px] font-bold text-gray-900 mb-2">Tea Product</h1>
-              <p className="text-[14.5px] text-gray-700 leading-relaxed max-w-[1000px]">
-                Hot beverages are the perfect way to warm up during beginning of the day and
-                winter season. Check out our collection of different types of tea, coffee and
-                other health drinks that boosts your immune system and sooth your Mind and Body.
-              </p>
+              {search ? (
+                <div className="flex items-center gap-3 flex-wrap">
+                  <h1 className="text-[22px] font-bold text-gray-900">
+                    Results for <span className="text-[#0e3b1f]">"{search}"</span>
+                  </h1>
+                  <button
+                    onClick={clearSearch}
+                    className="flex items-center gap-1 text-[13px] text-gray-500 hover:text-red-600 bg-gray-100 hover:bg-red-50 px-3 py-1 rounded-full transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" strokeWidth={2.5} />
+                    Clear search
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <h1 className="text-[26px] font-bold text-gray-900 mb-2">Tea Product</h1>
+                  <p className="text-[14.5px] text-gray-700 leading-relaxed max-w-250">
+                    Hot beverages are the perfect way to warm up during beginning of the day and
+                    winter season. Check out our collection of different types of tea, coffee and
+                    other health drinks that boosts your immune system and sooth your Mind and Body.
+                  </p>
+                </>
+              )}
             </div>
 
             {/* Showing + Sort */}
@@ -203,13 +232,18 @@ const TeaProduct = () => {
             {/* Empty state */}
             {!loading && !error && products.length === 0 && (
               <div className="flex flex-col items-center justify-center py-20 text-gray-500">
-                <p className="text-[16px] font-medium mb-1">No products match your filters</p>
-                <button
-                  onClick={() => handleFilterChange(EMPTY_FILTERS)}
-                  className="mt-3 text-[14px] text-[#1a73e8] hover:underline"
-                >
-                  Clear all filters
-                </button>
+                <p className="text-[16px] font-medium mb-1">
+                  {search ? `No products found for "${search}"` : "No products match your filters"}
+                </p>
+                {search ? (
+                  <button onClick={clearSearch} className="mt-3 text-[14px] text-[#1a73e8] hover:underline">
+                    Clear search
+                  </button>
+                ) : (
+                  <button onClick={() => handleFilterChange(EMPTY_FILTERS)} className="mt-3 text-[14px] text-[#1a73e8] hover:underline">
+                    Clear all filters
+                  </button>
+                )}
               </div>
             )}
 

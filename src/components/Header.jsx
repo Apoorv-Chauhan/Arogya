@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Menu, Search, User, ShoppingCart, ChevronDown, LogOut, Package, ShieldCheck } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
@@ -8,8 +8,20 @@ const Header = () => {
   const { user, isLoggedIn, logout, openAuthModal } = useAuth();
   const { itemCount } = useCart();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const [searchQuery, setSearchQuery] = useState(searchParams.get("search") ?? "");
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const menuRef = useRef(null);
+
+  useEffect(() => {
+    setSearchQuery(searchParams.get("search") ?? "");
+  }, [searchParams]);
+
+  const handleSearch = (e) => {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    navigate(q ? `/?search=${encodeURIComponent(q)}` : "/");
+  };
 
   useEffect(() => {
     const handler = (e) => {
@@ -53,18 +65,20 @@ const Header = () => {
         </Link>
 
         {/* Search */}
-        <div className="flex-1 max-w-[820px] mx-auto hidden md:block">
+        <form onSubmit={handleSearch} className="flex-1 max-w-205 mx-auto hidden md:block">
           <div className="flex bg-white rounded-md overflow-hidden h-12">
             <input
               type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search Products, Categories, Brands and More"
               className="flex-1 px-5 text-[#555] text-[15px] focus:outline-none"
             />
-            <button className="w-14 bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center border-l border-gray-200 transition-colors">
+            <button type="submit" className="w-14 bg-gray-100 hover:bg-gray-200 text-gray-700 flex items-center justify-center border-l border-gray-200 transition-colors">
               <Search className="w-5 h-5" strokeWidth={2} />
             </button>
           </div>
-        </div>
+        </form>
 
         {/* Login / User */}
         {isLoggedIn ? (
@@ -147,16 +161,18 @@ const Header = () => {
 
       {/* Mobile search */}
       <div className="md:hidden px-4 pb-3">
-        <div className="flex bg-white rounded-md overflow-hidden h-11">
+        <form onSubmit={handleSearch} className="flex bg-white rounded-md overflow-hidden h-11">
           <input
             type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search Products..."
             className="flex-1 px-4 text-[#555] text-sm focus:outline-none"
           />
-          <button className="w-12 bg-gray-100 text-gray-700 flex items-center justify-center">
+          <button type="submit" className="w-12 bg-gray-100 text-gray-700 flex items-center justify-center">
             <Search className="w-4 h-4" />
           </button>
-        </div>
+        </form>
       </div>
     </header>
   );

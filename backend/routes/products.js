@@ -10,6 +10,7 @@ router.get('/', async (req, res) => {
       rating,
       discount,
       inStock,
+      search,
       sort = 'relevance',
       page = 1,
       limit = 12,
@@ -19,6 +20,10 @@ router.get('/', async (req, res) => {
       priceFrom: { $gte: Number(minPrice), $lte: Number(maxPrice) },
     };
 
+    if (search && search.trim()) {
+      const regex = new RegExp(search.trim(), 'i');
+      filter.$or = [{ name: regex }, { category: regex }];
+    }
     if (rating) filter.rating = { $gte: Number(rating) };
     if (discount) filter.discount = { $gte: Number(discount) };
     if (inStock === 'true') filter.inStock = true;

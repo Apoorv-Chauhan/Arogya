@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import Header from "../components/Header";
-import { ChevronRight, CheckCircle } from "lucide-react";
+import { ChevronRight, CheckCircle, XCircle } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 const STATUS_COLORS = {
@@ -20,6 +20,9 @@ const OrderDetail = () => {
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   useEffect(() => {
     fetch(`/api/orders/${id}`, { headers: { Authorization: `Bearer ${token}` } })
@@ -56,6 +59,25 @@ const OrderDetail = () => {
 
   const currentStep = STEPS.indexOf(order.status);
   const savings = order.items.reduce((s, i) => s + (i.priceOriginal - i.priceFrom) * i.quantity, 0);
+  const canCancel = ["Pending", "Processing"].includes(order.status);
+
+  const handleCancel = async () => {
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      const res = await fetch(`/api/orders/${id}/cancel`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
+      setOrder(data);
+      setConfirmCancel(false);
+    } catch (err) {
+      setCancelError(err.message);
+      setCancelling(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#eef0f3]" style={{ fontFamily: "'Open Sans', 'Helvetica Neue', Arial, sans-serif" }}>
@@ -78,10 +100,46 @@ const OrderDetail = () => {
               Placed on {new Date(order.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}
             </p>
           </div>
-          <span className={`self-start sm:self-auto text-[13px] font-semibold px-4 py-1.5 rounded-full border ${STATUS_COLORS[order.status] ?? "bg-gray-100 text-gray-700 border-gray-200"}`}>
-            {order.status}
-          </span>
+          <div className="flex items-center gap-3 self-start sm:self-auto">
+            <span className={`text-[13px] font-semibold px-4 py-1.5 rounded-full border ${STATUS_COLORS[order.status] ?? "bg-gray-100 text-gray-700 border-gray-200"}`}>
+              {order.status}
+            </span>
+            {canCancel && (
+              confirmCancel ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-[13px] text-gray-600 font-medium">Cancel order?</span>
+                  <button
+                    onClick={handleCancel}
+                    disabled={cancelling}
+                    className="text-[13px] font-semibold text-white bg-red-500 hover:bg-red-600 px-3 py-1.5 rounded-full transition-colors disabled:opacity-60"
+                  >
+                    {cancelling ? "Cancelling..." : "Yes"}
+                  </button>
+                  <button
+                    onClick={() => setConfirmCancel(false)}
+                    disabled={cancelling}
+                    className="text-[13px] font-semibold text-gray-600 hover:text-gray-800 bg-gray-100 hover:bg-gray-200 px-3 py-1.5 rounded-full transition-colors disabled:opacity-60"
+                  >
+                    No
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setConfirmCancel(true)}
+                  className="flex items-center gap-1.5 text-[13px] font-medium text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 px-3 py-1.5 rounded-full transition-colors"
+                >
+                  <XCircle className="w-4 h-4" strokeWidth={2} />
+                  Cancel Order
+                </button>
+              )
+            )}
+          </div>
         </div>
+        {cancelError && (
+          <p className="mb-4 text-[13px] text-red-600 bg-red-50 border border-red-200 rounded-sm px-3 py-2">
+            {cancelError}
+          </p>
+        )}
 
         {/* Tracker (only for non-cancelled) */}
         {order.status !== "Cancelled" && (
@@ -164,12 +222,23 @@ const OrderDetail = () => {
                   <span className="text-green-700 font-medium">Free</span>
                 </div>
                 <div className="flex justify-between text-[15px] font-bold text-gray-900 pt-2.5 border-t border-gray-100">
-                  <span>Total Paid</span>
+                  <span>{order.paymentMethod === "cod" ? "Total (COD)" : "Total Paid"}</span>
                   <span>₹{order.total.toLocaleString("en-IN")}</span>
                 </div>
               </div>
+              <div className="mt-4 pt-4 border-t border-gray-100 flex items-center justify-between text-[13px]">
+                <span className="text-gray-500">Payment</span>
+                <span className={`font-semibold ${order.paymentMethod === "cod" ? "text-orange-600" : "text-green-700"}`}>
+                  {order.paymentMethod === "cod" ? "Cash on Delivery" : "Paid Online"}
+                </span>
+              </div>
+              {order.paymentMethod === "cod" && (
+                <p className={`mt-2 text-[12px] font-medium px-2 py-1 rounded text-center ${order.paymentStatus === "paid" ? "bg-green-50 text-green-700" : "bg-orange-50 text-orange-600"}`}>
+                  {order.paymentStatus === "paid" ? "Payment collected" : "Payment pending on delivery"}
+                </p>
+              )}
               {order.razorpayPaymentId && (
-                <p className="mt-4 text-[11.5px] text-gray-400 font-mono break-all">
+                <p className="mt-2 text-[11.5px] text-gray-400 font-mono break-all">
                   Payment ID: {order.razorpayPaymentId}
                 </p>
               )}

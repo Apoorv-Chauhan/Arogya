@@ -24,6 +24,7 @@ const CheckoutPage = () => {
   const { cart: cartData, cartTotal: total } = useCart();
 
   const [address, setAddress] = useState(EMPTY_ADDRESS);
+  const [paymentMethod, setPaymentMethod] = useState("razorpay");
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState("");
 
@@ -67,25 +68,61 @@ const CheckoutPage = () => {
     setError("");
   };
 
-  const handlePay = async (e) => {
-    e.preventDefault();
+  const orderItems = () =>
+    items.map((i) => ({
+      productId: i.product._id,
+      name: i.product.name,
+      image: i.product.image,
+      category: i.product.category,
+      priceFrom: i.product.priceFrom,
+      priceOriginal: i.product.priceOriginal,
+      discount: i.product.discount,
+      quantity: i.quantity,
+    }));
+
+  const validateAddress = () => {
     const { name, phone, addressLine, city, state, pincode } = address;
     if (!name || !phone || !addressLine || !city || !state || !pincode) {
       setError("Please fill all address fields");
-      return;
+      return false;
     }
     if (!/^\d{10}$/.test(phone)) {
       setError("Enter a valid 10-digit phone number");
-      return;
+      return false;
     }
     if (!/^\d{6}$/.test(pincode)) {
       setError("Enter a valid 6-digit pincode");
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const handlePay = async (e) => {
+    e.preventDefault();
+    if (!validateAddress()) return;
 
     setPaying(true);
     setError("");
 
+    // COD flow — no Razorpay needed
+    if (paymentMethod === "cod") {
+      try {
+        const res = await fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ items: orderItems(), address, total, paymentMethod: "cod" }),
+        });
+        const order = await res.json();
+        if (!res.ok) throw new Error(order.message);
+        navigate(`/orders/${order._id}`);
+      } catch (err) {
+        setError("Order placement failed: " + err.message);
+        setPaying(false);
+      }
+      return;
+    }
+
+    // Razorpay flow
     const loaded = await loadRazorpay();
     if (!loaded) {
       setError("Failed to load Razorpay. Check your internet connection.");
@@ -117,18 +154,10 @@ const CheckoutPage = () => {
               method: "POST",
               headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
               body: JSON.stringify({
-                items: items.map((i) => ({
-                  productId: i.product._id,
-                  name: i.product.name,
-                  image: i.product.image,
-                  category: i.product.category,
-                  priceFrom: i.product.priceFrom,
-                  priceOriginal: i.product.priceOriginal,
-                  discount: i.product.discount,
-                  quantity: i.quantity,
-                })),
+                items: orderItems(),
                 address,
                 total,
+                paymentMethod: "razorpay",
                 razorpayPaymentId: response.razorpay_payment_id,
                 razorpayOrderId: response.razorpay_order_id,
                 razorpaySignature: response.razorpay_signature,
@@ -175,8 +204,8 @@ const CheckoutPage = () => {
 
         <form onSubmit={handlePay}>
           <div className="flex flex-col lg:flex-row gap-6">
-            {/* Address form */}
-            <div className="flex-1">
+            {/* Left column: address + payment method */}
+            <div className="flex-1 space-y-4">
               <div className="bg-white rounded-md border border-gray-100 shadow-sm p-6">
                 <h2 className="text-[16px] font-bold text-gray-900 mb-5">Delivery Address</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -207,6 +236,41 @@ const CheckoutPage = () => {
                   </p>
                 )}
               </div>
+
+              {/* Payment method */}
+              <div className="bg-white rounded-md border border-gray-100 shadow-sm p-6">
+                <h2 className="text-[16px] font-bold text-gray-900 mb-4">Payment Method</h2>
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <label className={`flex items-center gap-3 flex-1 border rounded-sm px-4 py-3 cursor-pointer transition-colors ${paymentMethod === "razorpay" ? "border-[#0e3b1f] bg-[#f0f7ec]" : "border-gray-200 hover:border-gray-300"}`}>
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value="razorpay"
+                      checked={paymentMethod === "razorpay"}
+                      onChange={() => setPaymentMethod("razorpay")}
+                      className="accent-[#0e3b1f]"
+                    />
+                    <div>
+                      <p className="text-[14px] font-semibold text-gray-800">Pay Online</p>
+                      <p className="text-[12px] text-gray-500">UPI · Cards · Net Banking</p>
+                    </div>
+                  </label>
+                  <label className={`flex items-center gap-3 flex-1 border rounded-sm px-4 py-3 cursor-pointer transition-colors ${paymentMethod === "cod" ? "border-[#0e3b1f] bg-[#f0f7ec]" : "border-gray-200 hover:border-gray-300"}`}>
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value="cod"
+                      checked={paymentMethod === "cod"}
+                      onChange={() => setPaymentMethod("cod")}
+                      className="accent-[#0e3b1f]"
+                    />
+                    <div>
+                      <p className="text-[14px] font-semibold text-gray-800">Cash on Delivery</p>
+                      <p className="text-[12px] text-gray-500">Pay when your order arrives</p>
+                    </div>
+                  </label>
+                </div>
+              </div>
             </div>
 
             {/* Order summary */}
@@ -214,7 +278,7 @@ const CheckoutPage = () => {
               <div className="bg-white rounded-md border border-gray-100 shadow-sm p-6 sticky top-6">
                 <h2 className="text-[16px] font-bold text-gray-900 mb-4">Order Summary</h2>
 
-                <div className="space-y-3 max-h-[220px] overflow-y-auto mb-4">
+                <div className="space-y-3 max-h-55 overflow-y-auto mb-4">
                   {items.map((i) => (
                     <div key={i.product._id} className="flex items-center gap-3">
                       <img src={i.product.image} alt={i.product.name} className="w-12 h-12 object-contain bg-gray-50 rounded-sm shrink-0" />
@@ -253,11 +317,17 @@ const CheckoutPage = () => {
                   disabled={paying}
                   className="w-full mt-5 py-3 bg-[#0e3b1f] hover:bg-[#1a5c30] text-white text-[14px] font-bold rounded-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
-                  {paying ? "Opening Payment..." : `Pay ₹${total.toLocaleString("en-IN")} with Razorpay`}
+                  {paying
+                    ? paymentMethod === "cod" ? "Placing Order..." : "Opening Payment..."
+                    : paymentMethod === "cod"
+                    ? `Place Order · ₹${total.toLocaleString("en-IN")} (COD)`
+                    : `Pay ₹${total.toLocaleString("en-IN")} with Razorpay`}
                 </button>
 
                 <p className="text-center text-[11.5px] text-gray-400 mt-3">
-                  Secured by Razorpay · UPI · Cards · Net Banking
+                  {paymentMethod === "cod"
+                    ? "Pay in cash when your order is delivered"
+                    : "Secured by Razorpay · UPI · Cards · Net Banking"}
                 </p>
               </div>
             </div>
