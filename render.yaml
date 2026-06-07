@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: arogyapoint
+    env: node
+    plan: free
+    buildCommand: npm install && npm run build && cd backend && npm install
+    startCommand: node backend/server.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Set these in the Render dashboard — do NOT put real values here
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
